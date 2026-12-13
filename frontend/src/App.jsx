@@ -26,6 +26,7 @@ import ManageUsers from './Components/manageUsers';
 import PrivacyPolicy from './Components/PolicyAdmin';
 import AdminAbout from './Components/Adminabout';
 import Adminreferral from './Components/Adminreferjob';
+import AdminBatchJobs from './Components/AdminBatchJobs';
 function AppContent() {
   const [activeSection, setActiveSection] = useState('/adminpost'); 
   const [redirectMessage, setRedirectMessage] = useState(null);
@@ -101,6 +102,7 @@ function AppContent() {
           <Route path="/policy" element={<PrivacyPolicy/>}/>
           <Route path="/adminabout" element={<AdminAbout/>}/>
           <Route path="/adminreferral" element={<Adminreferral/>}/>
+          <Route path="/adminbatchjobs" element={<AdminBatchJobs/>}/>
         </Routes>
       </main>
     </div>
