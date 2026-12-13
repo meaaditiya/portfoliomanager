@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import '../ComponentsCSS/AdminBatchJobs.css';
+
+const API_BASE = 'https://aadibgmg.onrender.com';
+
 const STATUS_LABEL = {
   running: 'Running',
   success: 'Succeeded',
@@ -22,6 +25,14 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const STRIP_SLOTS = 20;
 
 const pad = (value) => String(value).padStart(2, '0');
+
+const getToken = () => {
+  try {
+    return localStorage.getItem('token');
+  } catch (error) {
+    return null;
+  }
+};
 
 const formatDuration = (ms) => {
   if (ms === null || ms === undefined) return '–';
@@ -71,17 +82,24 @@ const describeCron = (expression) => {
   return expression;
 };
 
-const createApi = (apiBase, getAuthToken) => async (path, options = {}) => {
+// Module-level, so its identity is stable across renders. The token is read
+// from localStorage on every request, so a login or logout is picked up
+// without remounting the component.
+const api = async (path, options = {}) => {
   const headers = { 'Content-Type': 'application/json' };
-  const token = getAuthToken ? getAuthToken() : null;
+  const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const response = await fetch(`${apiBase}${path}`, {
-    method: options.method || 'GET',
-    credentials: 'include',
-    headers,
-    body: options.body ? JSON.stringify(options.body) : undefined
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method: options.method || 'GET',
+      headers,
+      body: options.body ? JSON.stringify(options.body) : undefined
+    });
+  } catch (networkError) {
+    throw new Error('Could not reach the server. Check your connection and try again.');
+  }
 
   let data = null;
   try {
@@ -91,7 +109,10 @@ const createApi = (apiBase, getAuthToken) => async (path, options = {}) => {
   }
 
   if (!response.ok) {
-    const failure = new Error((data && data.message) || `Request failed (${response.status})`);
+    const fallback = response.status === 401 || response.status === 403
+      ? 'You are not signed in or not allowed to do this.'
+      : `Request failed (${response.status})`;
+    const failure = new Error((data && data.message) || fallback);
     failure.status = response.status;
     throw failure;
   }
@@ -113,13 +134,17 @@ const usePolling = (callback, intervalMs, active = true) => {
 };
 
 const useEscape = (handler) => {
+  const saved = useRef(handler);
+  useEffect(() => {
+    saved.current = handler;
+  });
   useEffect(() => {
     const onKey = (event) => {
-      if (event.key === 'Escape') handler();
+      if (event.key === 'Escape') saved.current();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [handler]);
+  }, []);
 };
 
 function StatusBadge({ status }) {
@@ -127,7 +152,7 @@ function StatusBadge({ status }) {
   return <span className={`abj-badge abj-badge--${status}`}>{STATUS_LABEL[status] || status}</span>;
 }
 
-function RunStrip({ runs, onPick }) {
+function RunStrip({ runs = [], onPick }) {
   const longest = Math.max(1, ...runs.map((run) => run.durationMs || 0));
   const empty = Math.max(0, STRIP_SLOTS - runs.length);
 
@@ -137,18 +162,19 @@ function RunStrip({ runs, onPick }) {
         <span key={`empty-${index}`} className="abj-tick abj-tick--empty" role="listitem" />
       ))}
       {runs.map((run) => {
+        const runId = run.id || run._id;
         const share = run.status === 'running' ? 1 : (run.durationMs || 0) / longest;
         const height = 28 + Math.round(share * 72);
         return (
           <button
-            key={run.id}
+            key={runId}
             type="button"
             role="listitem"
             className={`abj-tick abj-tick--${run.status}`}
             style={{ height: `${height}%` }}
-            title={`${STATUS_LABEL[run.status]} · ${formatDateTime(run.startedAt)} · ${formatDuration(run.durationMs)}`}
-            aria-label={`${STATUS_LABEL[run.status]} run from ${formatDateTime(run.startedAt)}`}
-            onClick={() => onPick(run.id)}
+            title={`${STATUS_LABEL[run.status] || run.status} · ${formatDateTime(run.startedAt)} · ${formatDuration(run.durationMs)}`}
+            aria-label={`${STATUS_LABEL[run.status] || run.status} run from ${formatDateTime(run.startedAt)}`}
+            onClick={() => onPick(String(runId))}
           />
         );
       })}
@@ -297,33 +323,42 @@ function RunDetail({ run }) {
   );
 }
 
-function RunDrawer({ api, jobKey, jobName, initialRunId, canAct, onAbort, onClose }) {
+function RunDrawer({ jobKey, jobName, initialRunId, canAct, onAbort, onClose }) {
   const [runs, setRuns] = useState([]);
   const [selectedId, setSelectedId] = useState(initialRunId || null);
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState(null);
+  const selectedRef = useRef(selectedId);
 
   useEscape(onClose);
+
+  useEffect(() => {
+    selectedRef.current = selectedId;
+  }, [selectedId]);
 
   const loadRuns = useCallback(async () => {
     try {
       const data = await api(`/api/admin/job-runs?jobKey=${encodeURIComponent(jobKey)}&limit=25`);
-      setRuns(data.runs);
+      const list = data.runs || [];
+      setRuns(list);
       setError(null);
-      setSelectedId((current) => current || (data.runs[0] ? String(data.runs[0]._id) : null));
+      setSelectedId((current) => current || (list[0] ? String(list[0]._id) : null));
     } catch (failure) {
       setError(failure.message);
     }
-  }, [api, jobKey]);
+  }, [jobKey]);
 
   const loadDetail = useCallback(async () => {
-    if (!selectedId) return;
+    const requested = selectedId;
+    if (!requested) return;
     try {
-      setDetail(await api(`/api/admin/job-runs/${selectedId}`));
+      const data = await api(`/api/admin/job-runs/${requested}`);
+      // Ignore responses that arrive after the user picked another run.
+      if (selectedRef.current === requested) setDetail(data);
     } catch (failure) {
       setError(failure.message);
     }
-  }, [api, selectedId]);
+  }, [selectedId]);
 
   useEffect(() => {
     loadRuns();
@@ -366,7 +401,7 @@ function RunDrawer({ api, jobKey, jobName, initialRunId, canAct, onAbort, onClos
                     <span className={`abj-dot abj-dot--${run.status}`} />
                     <span className="abj-runitem-main">
                       <span className="abj-runitem-time">{formatDateTime(run.startedAt)}</span>
-                      <span className="abj-runitem-meta">{STATUS_LABEL[run.status]} · {run.status === 'running' ? 'in progress' : formatDuration(run.durationMs)}</span>
+                      <span className="abj-runitem-meta">{STATUS_LABEL[run.status] || run.status} · {run.status === 'running' ? 'in progress' : formatDuration(run.durationMs)}</span>
                     </span>
                   </button>
                 </li>
@@ -401,7 +436,7 @@ function JobRow({ job, busy, canAct, onRun, onSchedule, onToggle, onLogs, onAbor
       </div>
 
       <div className="abj-job-history">
-        <RunStrip runs={job.recent} onPick={(runId) => onPickRun(job, runId)} />
+        <RunStrip runs={job.recent || []} onPick={(runId) => onPickRun(job, runId)} />
         <p className="abj-job-sub">
           {job.lastRunAt ? (
             <>
@@ -429,7 +464,7 @@ function JobRow({ job, busy, canAct, onRun, onSchedule, onToggle, onLogs, onAbor
   );
 }
 
-function HistoryTab({ api, jobs, onOpen }) {
+function HistoryTab({ jobs, onOpen }) {
   const [filters, setFilters] = useState({ jobKey: '', status: '' });
   const [page, setPage] = useState(1);
   const [data, setData] = useState({ runs: [], total: 0, pages: 1 });
@@ -440,12 +475,13 @@ function HistoryTab({ api, jobs, onOpen }) {
     if (filters.jobKey) query.set('jobKey', filters.jobKey);
     if (filters.status) query.set('status', filters.status);
     try {
-      setData(await api(`/api/admin/job-runs?${query.toString()}`));
+      const result = await api(`/api/admin/job-runs?${query.toString()}`);
+      setData({ runs: [], total: 0, pages: 1, ...result });
       setError(null);
     } catch (failure) {
       setError(failure.message);
     }
-  }, [api, filters, page]);
+  }, [filters, page]);
 
   useEffect(() => {
     load();
@@ -497,7 +533,7 @@ function HistoryTab({ api, jobs, onOpen }) {
               <tr><td colSpan="6" className="abj-empty">No runs match these filters.</td></tr>
             )}
             {data.runs.map((run) => (
-              <tr key={run._id} className="abj-table-row" onClick={() => onOpen(run.jobKey, run.jobName, String(run._id))}>
+              <tr key={run._id} className="abj-table-row" onClick={() => onOpen(run.jobKey, run.jobName || run.jobKey, String(run._id))}>
                 <td>{run.jobName || run.jobKey}</td>
                 <td><StatusBadge status={run.status} /></td>
                 <td>{formatDateTime(run.startedAt)}</td>
@@ -512,26 +548,27 @@ function HistoryTab({ api, jobs, onOpen }) {
 
       <div className="abj-pager">
         <button type="button" className="abj-btn abj-btn--ghost" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</button>
-        <span>Page {data.page || page} of {data.pages}</span>
-        <button type="button" className="abj-btn abj-btn--ghost" disabled={page >= data.pages} onClick={() => setPage((current) => current + 1)}>Next</button>
+        <span>Page {data.page || page} of {data.pages || 1}</span>
+        <button type="button" className="abj-btn abj-btn--ghost" disabled={page >= (data.pages || 1)} onClick={() => setPage((current) => current + 1)}>Next</button>
       </div>
     </section>
   );
 }
 
-function OtpTab({ api, canAct, notify }) {
+function OtpTab({ canAct, notify }) {
   const [state, setState] = useState({ items: [], config: null });
   const [error, setError] = useState(null);
   const [, setTick] = useState(0);
 
   const load = useCallback(async () => {
     try {
-      setState(await api('/api/admin/otp-throttle'));
+      const result = await api('/api/admin/otp-throttle');
+      setState({ items: [], config: null, ...result });
       setError(null);
     } catch (failure) {
       setError(failure.message);
     }
-  }, [api]);
+  }, []);
 
   useEffect(() => {
     load();
@@ -551,6 +588,7 @@ function OtpTab({ api, canAct, notify }) {
   };
 
   const { config } = state;
+  const maxAttempts = config ? config.maxAttempts : 3;
 
   return (
     <section aria-label="OTP request limits">
@@ -584,8 +622,8 @@ function OtpTab({ api, canAct, notify }) {
                 <tr key={item.email}>
                   <td>{item.email}</td>
                   <td>
-                    <span className="abj-pips" aria-label={`${item.attemptCount} of ${config ? config.maxAttempts : 3}`}>
-                      {Array.from({ length: config ? config.maxAttempts : 3 }).map((_, index) => (
+                    <span className="abj-pips" aria-label={`${item.attemptCount} of ${maxAttempts}`}>
+                      {Array.from({ length: maxAttempts }).map((_, index) => (
                         <span key={index} className={`abj-pip ${index < item.attemptCount ? 'abj-pip--used' : ''}`} />
                       ))}
                     </span>
@@ -598,7 +636,7 @@ function OtpTab({ api, canAct, notify }) {
                     )}
                   </td>
                   <td>{formatRelative(item.lastAttemptAt)}</td>
-                  <td>{(item.lastPurpose || '').replace('_verification', '').replace('_', ' ')}</td>
+                  <td>{(item.lastPurpose || '').replace('_verification', '').replace(/_/g, ' ')}</td>
                   <td className="abj-cell-action">
                     <button type="button" className="abj-btn abj-btn--ghost" disabled={!canAct} onClick={() => unlock(item.email)}>Reset</button>
                   </td>
@@ -612,13 +650,7 @@ function OtpTab({ api, canAct, notify }) {
   );
 }
 
-export default function AdminBatchJobs({
-  apiBase = import.meta.env.VITE_API_URL || '',
-  getAuthToken = null,
-  canManage = true
-}) {
-  const api = useMemo(() => createApi(apiBase, getAuthToken), [apiBase, getAuthToken]);
-
+export default function AdminBatchJobs({ canManage = true }) {
   const [tab, setTab] = useState('jobs');
   const [jobs, setJobs] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -639,15 +671,15 @@ export default function AdminBatchJobs({
   const loadJobs = useCallback(async () => {
     try {
       const data = await api('/api/admin/jobs');
-      setJobs(data.jobs);
-      setSummary(data.summary);
+      setJobs(data.jobs || []);
+      setSummary(data.summary || null);
       setError(null);
     } catch (failure) {
       setError(failure.message);
     } finally {
       setLoading(false);
     }
-  }, [api]);
+  }, []);
 
   useEffect(() => {
     loadJobs();
@@ -677,14 +709,16 @@ export default function AdminBatchJobs({
         setConfirm(null);
         await perform(job, async () => {
           const result = await api(`/api/admin/jobs/${job.key}/run`, { method: 'POST' });
-          setDrawer({ jobKey: job.key, jobName: job.name, runId: result.runId });
+          setDrawer({ jobKey: job.key, jobName: job.name, runId: result && result.runId ? String(result.runId) : null });
         }, `${job.name} started`);
       }
     });
 
-  const abortRun = (target) => {
-    const runId = target.runId || target.runningRunId || target._id;
-    const name = target.jobName || target.name;
+  const abortRun = ({ runId, name }) => {
+    if (!runId) {
+      notify('No running run found to abort', 'error');
+      return;
+    }
     setConfirm({
       title: `Abort ${name}?`,
       body: 'The job stops at its next safe point. Work already done is kept.',
@@ -796,20 +830,19 @@ export default function AdminBatchJobs({
       )}
 
       {tab === 'history' && (
-        <HistoryTab api={api} jobs={jobs} onOpen={(jobKey, jobName, runId) => setDrawer({ jobKey, jobName, runId })} />
+        <HistoryTab jobs={jobs} onOpen={(jobKey, jobName, runId) => setDrawer({ jobKey, jobName, runId })} />
       )}
 
-      {tab === 'otp' && <OtpTab api={api} canAct={canManage} notify={notify} />}
+      {tab === 'otp' && <OtpTab canAct={canManage} notify={notify} />}
 
       {drawer && (
         <RunDrawer
           key={`${drawer.jobKey}-${drawer.runId || 'latest'}`}
-          api={api}
           jobKey={drawer.jobKey}
           jobName={drawer.jobName}
           initialRunId={drawer.runId}
           canAct={canManage}
-          onAbort={(run) => abortRun({ runId: run._id, name: run.jobName })}
+          onAbort={(run) => abortRun({ runId: run._id, name: run.jobName || drawer.jobName })}
           onClose={() => setDrawer(null)}
         />
       )}
