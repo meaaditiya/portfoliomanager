@@ -10,6 +10,7 @@ const BlacklistedToken = require("../models/blacklistedtoken.js");
 const authenticateToken = require("../middlewares/authMiddleware");
 const generateOTP = require("../utils/otp");
 const sendEmail = require("../utils/email");
+const otpThrottle = require('../middlewares/otpThrottle');
 
 router.post('/login', async (req, res) => {
   try {
@@ -66,7 +67,7 @@ router.get('/verify', authenticateToken, (req, res) => {
   res.json({ message: 'Token is valid', user: req.user });
 });
 
-router.post('/forgot-password', async (req, res) => {
+router.post('/forgot-password', otpThrottle('password_reset'), async (req, res) => {
   try {
     const { email } = req.body;
     const admin = await Admin.findOne({ email });

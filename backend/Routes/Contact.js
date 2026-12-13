@@ -1,4 +1,4 @@
-  const express = require("express");
+const express = require("express");
   const router = express.Router();
   const Message = require("../models/message");
   const OTP = require("../models/otp");
@@ -11,8 +11,9 @@ const authenticateToken = require("../middlewares/authMiddleware.js");
 const Reply = require("../models/reply");
 const mongoose = require('mongoose');
 const sendEmail = require("../utils/email.js");
+const otpThrottle = require('../middlewares/otpThrottle');
 const Admin = require("../models/admin.js");
-  router.post('/api/contact/send-otp', async (req, res) => {
+  router.post('/api/contact/send-otp', otpThrottle('contact_verification'), async (req, res) => {
   try {
     const { email } = req.body;
 

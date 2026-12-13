@@ -9,9 +9,10 @@ const AudioRecording = require('../models/audioRecordingSchema');
 const AudioReply = require('../models/audioReplySchema');
 const Admin = require('../models/admin');
 const sendEmail = require('../utils/email');
+const otpThrottle = require('../middlewares/otpThrottle');
 const getOTPEmailTemplate = require('../EmailTemplates/getOTPEmailTemplate');
 const getEmailTemplate = require('../EmailTemplates/getEmailTemplate');
-router.post('/api/audio-contact/send-otp', async (req, res) => {
+router.post('/api/audio-contact/send-otp', otpThrottle('audio_verification'), async (req, res) => {
   try {
     const { email } = req.body;
     

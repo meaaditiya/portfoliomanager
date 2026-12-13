@@ -39,7 +39,8 @@ const PrivacyPolicyRoutes = require("./Routes/PrivacyPolicy.js");
 const digestRoutes = require('./Routes/Digest.js');
 const AboutDetailsRoutes = require("./Routes/AboutDetails.js");
 const ReferralJobRoutes = require("./Routes/Referjobroutes.js");
-const { initDigestCron } = require('./cron/digestCron');
+const { initJobs } = require('./jobs');
+const adminJobsRoutes = require('./Routes/AdminJobs.js');
 const bookmarkRoutes = require('./Routes/bookmarkRoutes.js');
 const app = express();
 const server = http.createServer(app);
@@ -131,7 +132,7 @@ async function initializeApp() {
     console.log('Connecting to database...');
     await connectDB();
     console.log('Database connected successfully');
-    initDigestCron();
+    await initJobs();
     app.use('/public', express.static(path.join(__dirname, 'public')));
 
     app.get('/health', (req, res) => {
@@ -170,6 +171,7 @@ async function initializeApp() {
     app.use(FeaturedProjects);
     app.use(PrivacyPolicyRoutes);
     app.use(digestRoutes);
+    app.use(adminJobsRoutes);
     app.use(AboutDetailsRoutes);
     app.use(ReferralJobRoutes);
     app.use(bookmarkRoutes);

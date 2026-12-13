@@ -48,7 +48,8 @@ const AdminHeader = ({ activeSection, setActiveSection, onLogout }) => {
     {name: 'Featured Projects', path: '/featured-projects'},
     {name: 'Policy Terms' , path: '/policy'},
     {name: 'About Details', path: '/adminabout'},
-    {name: 'Referral Program', path: '/adminreferral'}
+    {name: 'Referral Program', path: '/adminreferral'},
+    {name: 'Batch Jobs', path: '/adminbatchjobs'}
   ];
 
   const handleLogout = async () => {

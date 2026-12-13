@@ -6,10 +6,11 @@ const authenticateToken = require('../middlewares/authMiddleware');
 const OTP = require('../models/otp');
 const ProjectRequest = require('../models/projectRequestSchema');
 const sendEmail = require("../utils/email.js");
+const otpThrottle = require('../middlewares/otpThrottle');
 const confirmationTemplate = require('../EmailTemplates/confirmationTemplate');
 const acknowledgeTemplate = require('../EmailTemplates/acknowledgeTemplate');
 const getOTPEmailTemplate = require('../EmailTemplates/getOTPEmailTemplate');
-router.post('/api/project/send-otp', async (req, res) => {
+router.post('/api/project/send-otp', otpThrottle('project_verification'), async (req, res) => {
   try {
     const { email } = req.body;
     
