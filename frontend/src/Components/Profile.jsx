@@ -14,7 +14,7 @@ const AdminDashboard = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const API_BASE = 'https://aadibgmg.onrender.com';
+  const API_BASE = 'https://portfoliomanager-x896.onrender.com';
   const token = localStorage.getItem('token');
 
   useEffect(() => {

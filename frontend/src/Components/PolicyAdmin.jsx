@@ -37,7 +37,7 @@ const PolicyAdmin = () => {
     });
     const [currentPolicy, setCurrentPolicy] = useState(null);
     const [currentTab, setCurrentTab] = useState(null);
-    const API_BASE = 'https://aadibgmg.onrender.com/api';
+    const API_BASE = 'https://portfoliomanager-x896.onrender.com/api';
     const token = localStorage.getItem('token');
     useEffect(() => {
         fetchPolicies();

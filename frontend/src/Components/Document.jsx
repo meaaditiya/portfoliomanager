@@ -60,7 +60,7 @@ const [previewPageCountDraft, setPreviewPageCountDraft] = useState(2);
     { id: 'heart', label: 'Heart', icon: Heart }
   ];
 
-  const API_URL = 'https://aadibgmg.onrender.com';
+  const API_URL = 'https://portfoliomanager-x896.onrender.com';
   const token = localStorage.getItem('token');
 
  const loadFolder = async (folderId = null) => {

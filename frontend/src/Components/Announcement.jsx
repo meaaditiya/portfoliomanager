@@ -56,7 +56,7 @@ const AnnouncementAdmin = () => {
     removeExpiry: false
   });
 
-  const API_BASE = 'https://aadibgmg.onrender.com/api';
+  const API_BASE = 'https://portfoliomanager-x896.onrender.com/api';
   const token = localStorage.getItem('token');
 
   useEffect(() => {

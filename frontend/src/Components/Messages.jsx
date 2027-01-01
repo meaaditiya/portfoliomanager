@@ -39,7 +39,7 @@ const Messages = () => {
     replied: 0
   });
 
-  const API_BASE = 'https://aadibgmg.onrender.com';
+  const API_BASE = 'https://portfoliomanager-x896.onrender.com';
 
   useEffect(() => {
     fetchConversations();

@@ -24,7 +24,7 @@ const AdminProjects = () => {
     order: 0
   });
 
-  const API_URL = 'https://aadibgmg.onrender.com';
+  const API_URL = 'https://portfoliomanager-x896.onrender.com';
 
   const getAuthHeaders = () => {
     const token = localStorage.getItem('token');

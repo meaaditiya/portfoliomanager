@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import '../ComponentsCSS/AdminBatchJobs.css';
 
-const API_BASE = 'https://aadibgmg.onrender.com';
+const API_BASE = 'https://portfoliomanager-x896.onrender.com';
 
 const STATUS_LABEL = {
   running: 'Running',

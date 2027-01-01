@@ -22,7 +22,7 @@ const SocialMediaAdmin = () => {
     isActive: true
   });
 
-  const API_BASE_URL = 'https://aadibgmg.onrender.com';
+  const API_BASE_URL = 'https://portfoliomanager-x896.onrender.com';
 
   // Get auth token from localStorage or context
   const getAuthToken = () => {

@@ -58,7 +58,7 @@ const AdminHeader = ({ activeSection, setActiveSection, onLogout }) => {
     try {
       // Call logout API
       await axios.post(
-        'https://aadibgmg.onrender.com/api/admin/logout',
+        'https://portfoliomanager-x896.onrender.com/api/admin/logout',
         {},
         { withCredentials: true }
       );
