@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Folder, LinkIcon, Star, CheckSquare, File, ExternalLink, Upload, FolderPlus, Trash2, Edit2, Download, Home, ChevronRight, Search, X, Move, FileSpreadsheet, ArrowLeft, Check, Circle, Heart, Lock, Unlock, Shield, Link2, Copy, Eye } from 'lucide-react';
 import './FileManager.css';
 
@@ -59,7 +59,8 @@ const [previewPageCountDraft, setPreviewPageCountDraft] = useState(2);
     { id: 'star', label: 'Star', icon: Star },
     { id: 'heart', label: 'Heart', icon: Heart }
   ];
-
+const [fieldsStatus, setFieldsStatus] = useState('loading'); // loading | ready | error
+const fieldsRequestRef = useRef(null);
   const API_URL = 'https://portfoliomanager-x896.onrender.com';
   const token = localStorage.getItem('token');
 
@@ -599,38 +600,40 @@ const savePreviewSettings = async () => {
   }
 };
   // Checkmark fields
-  const saveCheckmarkFields = async () => {
-    if (checkmarkFields.some(f => !f.fieldName || !f.fieldId)) {
-      showMessage('All fields must have a name and ID', 'error');
-      return;
-    }
+ const saveCheckmarkFields = async () => {
+  if (fieldsStatus !== 'ready') return;
 
-    try {
-      const res = await fetch(
-        `${API_URL}/api/admin/excel/${checkmarkFieldsItem._id}/checkmark-fields`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          },
-          body: JSON.stringify({ fields: checkmarkFields })
-        }
-      );
+  if (checkmarkFields.some(f => !f.fieldName.trim() || !f.fieldId)) {
+    showMessage('All fields must have a name and ID', 'error');
+    return;
+  }
 
-      if (res.ok) {
-        showMessage('Checkmark fields updated successfully');
-        setShowCheckmarkFieldsModal(false);
-        setCheckmarkFieldsItem(null);
-        loadFolder(currentFolder?._id);
-      } else {
-        const data = await res.json();
-        showMessage(data.message || 'Error updating fields', 'error');
+  try {
+    const res = await fetch(
+      `${API_URL}/api/admin/excel/${checkmarkFieldsItem._id}/checkmark-fields`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ fields: checkmarkFields })
       }
-    } catch (err) {
-      showMessage('Error updating checkmark fields', 'error');
+    );
+
+    if (res.ok) {
+      showMessage('Checkmark fields updated successfully');
+      setShowCheckmarkFieldsModal(false);
+      setCheckmarkFieldsItem(null);
+      loadFolder(currentFolder?._id);
+    } else {
+      const data = await res.json();
+      showMessage(data.message || 'Error updating fields', 'error');
     }
-  };
+  } catch (err) {
+    showMessage('Error updating checkmark fields', 'error');
+  }
+};
 
   const addCheckmarkField = () => {
     setCheckmarkFields([
@@ -643,25 +646,37 @@ const savePreviewSettings = async () => {
     ]);
   };
 
-  const updateCheckmarkField = (index, key, value) => {
-    const updated = [...checkmarkFields];
-    updated[index][key] = value;
-    setCheckmarkFields(updated);
-  };
+const updateCheckmarkField = (index, key, value) => {
+  setCheckmarkFields(prev =>
+    prev.map((field, i) => (i === index ? { ...field, [key]: value } : field))
+  );
+};
 
   const removeCheckmarkField = (index) => {
     setCheckmarkFields(checkmarkFields.filter((_, i) => i !== index));
   };
 
-  const loadExcelCheckmarkFields = async (excelId) => {
-    try {
-      const res = await fetch(`${API_URL}/api/excel/${excelId}/data`);
-      const data = await res.json();
-      setCheckmarkFields(data.checkmarkFields || []);
-    } catch (err) {
-      setCheckmarkFields([]);
-    }
-  };
+ const loadExcelCheckmarkFields = async (excelId) => {
+  fieldsRequestRef.current = excelId;
+  setCheckmarkFields([]);
+  setFieldsStatus('loading');
+
+  try {
+    const res = await fetch(`${API_URL}/api/admin/excel/${excelId}/checkmark-fields`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || data.error);
+    if (fieldsRequestRef.current !== excelId) return;
+
+    setCheckmarkFields(data.checkmarkFields);
+    setFieldsStatus('ready');
+  } catch (err) {
+    if (fieldsRequestRef.current !== excelId) return;
+    setFieldsStatus('error');
+    showMessage(err.message || 'Could not load checkmark fields', 'error');
+  }
+};
 
   // Excel upload
   const uploadExcelFile = async (file) => {
@@ -1819,84 +1834,92 @@ Enable Bookmarking
 </div>
 </div>
 )}
-  {showCheckmarkFieldsModal && checkmarkFieldsItem && (
-    <div className="fm-modal" onClick={() => setShowCheckmarkFieldsModal(false)}>
-      <div className="fm-modal__content fm-modal__content--wide" onClick={(e) => e.stopPropagation()}>
-        <h3>Manage Checkmark Fields</h3>
-        <p className="fm-modal__description">
-          <strong>{checkmarkFieldsItem.name}</strong>
-          <br />
-          Add custom checkmark columns that users can check/uncheck for each row.
-        </p>
-        
-        {checkmarkFields.length === 0 ? (
-          <div className="fm-empty-fields">
-            No checkmark fields yet. Add one below.
-          </div>
-        ) : (
-          checkmarkFields.map((field, index) => (
-            <div key={index} className="fm-checkmark-field">
-              <input
-                type="text"
-                placeholder="Field Name (e.g., Complete)"
-                value={field.fieldName}
-                onChange={(e) => updateCheckmarkField(index, 'fieldName', e.target.value)}
-                className="fm-input fm-checkmark-field__input"
-              />
-              <input
-                type="text"
-                placeholder="Field ID (e.g., complete)"
-                value={field.fieldId}
-                onChange={(e) => updateCheckmarkField(index, 'fieldId', e.target.value)}
-                className="fm-input fm-checkmark-field__input"
-                disabled
-              />
-              <select
-                value={field.checkmarkType || 'checkbox'}
-                onChange={(e) => updateCheckmarkField(index, 'checkmarkType', e.target.value)}
-                className="fm-input fm-checkmark-field__select"
-              >
-                {CHECKMARK_TYPES.map(type => (
-                  <option key={type.id} value={type.id}>
-                    {type.label}
-                  </option>
-                ))}
-              </select>
-              <button
-                onClick={() => removeCheckmarkField(index)}
-                className="fm-icon-btn fm-icon-btn--delete"
-                title="Remove Field"
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
-          ))
-        )}
-        
-        <button
-          onClick={addCheckmarkField}
-          className="fm-tool-btn fm-add-field-btn"
-        >
-          <span>+ Add Checkmark Field</span>
-        </button>
-        
-        <div className="fm-modal__actions">
-          <button
-            onClick={() => {
-              setShowCheckmarkFieldsModal(false);
-              setCheckmarkFieldsItem(null);
-            }}
-            className="fm-cancel-btn"
-          >
-            Cancel
-          </button>
-          <button onClick={saveCheckmarkFields} className="fm-submit-btn">
-            Save Fields
-          </button>
+ {showCheckmarkFieldsModal && checkmarkFieldsItem && (
+  <div className="fm-modal" onClick={() => setShowCheckmarkFieldsModal(false)}>
+    <div className="fm-modal__content fm-modal__content--wide" onClick={(e) => e.stopPropagation()}>
+      <h3>Manage Checkmark Fields</h3>
+      <p className="fm-modal__description">
+        <strong>{checkmarkFieldsItem.name}</strong>
+        <br />
+        Add custom checkmark columns that users can check/uncheck for each row.
+      </p>
+
+      {fieldsStatus !== 'ready' ? (
+        <div className="fm-empty-fields">
+          {fieldsStatus === 'loading' ? 'Loading fields...' : 'Could not load fields. Close and try again.'}
         </div>
+      ) : checkmarkFields.length === 0 ? (
+        <div className="fm-empty-fields">
+          No checkmark fields yet. Add one below.
+        </div>
+      ) : (
+        checkmarkFields.map((field, index) => (
+          <div key={field.fieldId} className="fm-checkmark-field">
+            <input
+              type="text"
+              placeholder="Field Name (e.g., Complete)"
+              value={field.fieldName}
+              onChange={(e) => updateCheckmarkField(index, 'fieldName', e.target.value)}
+              className="fm-input fm-checkmark-field__input"
+            />
+            <input
+              type="text"
+              placeholder="Field ID (e.g., complete)"
+              value={field.fieldId}
+              className="fm-input fm-checkmark-field__input"
+              disabled
+            />
+            <select
+              value={field.checkmarkType || 'checkbox'}
+              onChange={(e) => updateCheckmarkField(index, 'checkmarkType', e.target.value)}
+              className="fm-input fm-checkmark-field__select"
+            >
+              {CHECKMARK_TYPES.map(type => (
+                <option key={type.id} value={type.id}>
+                  {type.label}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={() => removeCheckmarkField(index)}
+              className="fm-icon-btn fm-icon-btn--delete"
+              title="Remove Field"
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+        ))
+      )}
+
+      <button
+        onClick={addCheckmarkField}
+        className="fm-tool-btn fm-add-field-btn"
+        disabled={fieldsStatus !== 'ready'}
+      >
+        <span>+ Add Checkmark Field</span>
+      </button>
+
+      <div className="fm-modal__actions">
+        <button
+          onClick={() => {
+            setShowCheckmarkFieldsModal(false);
+            setCheckmarkFieldsItem(null);
+          }}
+          className="fm-cancel-btn"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={saveCheckmarkFields}
+          className="fm-submit-btn"
+          disabled={fieldsStatus !== 'ready'}
+        >
+          Save Fields
+        </button>
       </div>
     </div>
-  )}
+  </div>
+)}
 
   {showAccessModal && accessItem && (
     <div className="fm-modal" onClick={() => setShowAccessModal(false)}>
