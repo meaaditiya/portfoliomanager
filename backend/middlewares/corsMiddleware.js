@@ -12,7 +12,8 @@ const allowedOrigins = [
   'https://aaditiyatyagi.vercel.app',
   'https://aaditiyatyagipreprod.onrender.com',
   'https://aaditiyatyagi.in',
-  'https://blogs.aaditiyatyagi.in'
+  'https://blogs.aaditiyatyagi.in',
+  'https://portfolioadminpreprod.onrender.com'
 ];
 
 const corsMiddleware = cors({
