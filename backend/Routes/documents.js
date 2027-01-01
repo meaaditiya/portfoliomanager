@@ -4,7 +4,6 @@ const XLSX = require("xlsx");
 const { PDFDocument } = require("pdf-lib");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
-const https = require("https");
 const { Readable } = require("stream");
 const authenticateToken = require("../middlewares/authMiddleware");
 const drive = require("../services/driveService");
@@ -13,15 +12,22 @@ const { generateQueryEmbedding, cosineSimilarity } = require("../services/embedd
 const User = require("../models/userSchema");
 const sendEmail = require("../utils/email");
 const getReplyEmailTemplate2 = require("../EmailTemplates/getReplyTemplate2");
-const BlacklistedToken = require("../models/blacklistedtoken");
+const {
+  VIEW_LEVELS,
+  DOWNLOAD_LEVELS,
+  getToken,
+  isPdf,
+  resolveUser,
+  verifyTurnstile,
+  checkFullPathAccess
+} = require("../utils/documentPolicy");
+const { buildFileUrl } = require("../utils/viewSession");
 
 const router = express.Router();
 const ADMIN_EMAIL = process.env.FROM_EMAIL;
 const CHECKMARK_TYPES = ["checkbox", "check", "circle", "star", "heart"];
 
 const getClientUrl = () => process.env.CLIENT_URL || "http://localhost:3000";
-
-const getToken = (req) => req.cookies?.token || req.headers.authorization?.split(" ")[1];
 
 const escapeHtml = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (c) => ({
@@ -31,90 +37,6 @@ const escapeHtml = (value) =>
     '"': "&quot;",
     "'": "&#39;"
   }[c]));
-
-const verifyTurnstile = (token) =>
-  new Promise((resolve) => {
-    const postData = new URLSearchParams({
-      secret: process.env.TURNSTILE_SECRET_KEY,
-      response: token
-    }).toString();
-
-    const request = https.request(
-      {
-        hostname: "challenges.cloudflare.com",
-        port: 443,
-        path: "/turnstile/v0/siteverify",
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          "Content-Length": Buffer.byteLength(postData)
-        }
-      },
-      (response) => {
-        let data = "";
-        response.on("data", (chunk) => {
-          data += chunk;
-        });
-        response.on("end", () => {
-          try {
-            resolve(JSON.parse(data).success === true);
-          } catch (error) {
-            console.error("Error parsing Turnstile response:", error);
-            resolve(false);
-          }
-        });
-      }
-    );
-
-    request.on("error", (error) => {
-      console.error("Turnstile request error:", error);
-      resolve(false);
-    });
-
-    request.write(postData);
-    request.end();
-  });
-
-const anonymousUser = () => ({ isAuthenticated: false, isAdmin: false, isPremium: false });
-
-const resolveUser = async (token) => {
-  if (!token) return anonymousUser();
-
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    if (await BlacklistedToken.findOne({ token })) return anonymousUser();
-
-    if (decoded.admin_id || decoded.role === "admin") {
-      return {
-        id: String(decoded.admin_id),
-        _id: String(decoded.admin_id),
-        email: decoded.email,
-        name: decoded.name,
-        isAdmin: true,
-        isPremium: true,
-        isAuthenticated: true,
-        type: "admin"
-      };
-    }
-
-    const user = decoded.user_id ? await User.findById(decoded.user_id) : null;
-    if (!user) return anonymousUser();
-
-    return {
-      id: String(user._id),
-      _id: String(user._id),
-      email: user.email,
-      name: user.name,
-      isAdmin: false,
-      isPremium: user.isPremium || false,
-      isAuthenticated: true,
-      type: "user"
-    };
-  } catch (err) {
-    console.error("Token verification failed:", err.message);
-    return anonymousUser();
-  }
-};
 
 const optionalAuth = async (req, res, next) => {
   try {
@@ -191,6 +113,7 @@ const buildGateUrl = (req, docId, key) => {
 };
 
 const linkFor = (req, item, key) => {
+  if (isPdf(item)) return req.user?.isAdmin ? item.url : undefined;
   if (isPrivileged(req)) return item.url;
   if (item.type === "link") return buildGateUrl(req, item._id, key);
   return undefined;
@@ -213,7 +136,8 @@ const toPublicItem = (req, item, key) => ({
   accessLevel: item.accessLevel,
   bookmarkEnabled: item.bookmarkEnabled || false,
   previewEnabled: item.previewEnabled || false,
-  previewPageCount: item.previewPageCount || 2
+  previewPageCount: item.previewPageCount || 2,
+  ...(req.user?.isAdmin ? { viewBy: item.viewBy || "everyone", downloadBy: item.downloadBy || "everyone" } : {})
 });
 
 const toLockedItem = (item, reason) => ({
@@ -230,51 +154,6 @@ const toLockedItem = (item, reason) => ({
   previewEnabled: item.previewEnabled || false,
   previewPageCount: item.previewPageCount || 2
 });
-
-const checkFullPathAccess = async (documentId, userId, linkId = null, isAdmin = false, isPremium = false) => {
-  if (isAdmin || isPremium) return { hasAccess: true };
-
-  const doc = await Document.findById(documentId);
-  if (!doc) return { hasAccess: false, reason: "Document not found" };
-
-  const path = [];
-  let current = doc;
-
-  while (current) {
-    path.unshift(current);
-    current = current.parent ? await Document.findById(current.parent) : null;
-  }
-
-  for (const ancestor of path) {
-    if (ancestor.accessLevel === "locked") {
-      return { hasAccess: false, reason: "Parent folder is locked", lockedItem: ancestor.name };
-    }
-
-    if (ancestor.accessLevel === "private") {
-      let allowed = false;
-
-      if (linkId) {
-        allowed = ancestor.privateAccessLinks.some(
-          (l) =>
-            l.linkId === linkId &&
-            l.isActive &&
-            (!l.expiresAt || l.expiresAt > new Date()) &&
-            (!l.maxAccessCount || l.accessCount < l.maxAccessCount)
-        );
-      }
-
-      if (!allowed && userId) {
-        allowed = ancestor.grantedUsers.some((g) => g.userId.toString() === userId.toString());
-      }
-
-      if (!allowed) {
-        return { hasAccess: false, reason: "Parent folder is private", privateItem: ancestor.name };
-      }
-    }
-  }
-
-  return { hasAccess: true };
-};
 
 const countLinkUse = async (doc, key) => {
   if (!key) return null;
@@ -670,6 +549,7 @@ router.get("/api/preview/:id", optionalAuth, async (req, res) => {
     );
 
     if (!access.hasAccess) return res.status(403).json({ message: access.reason });
+    if (!access.canDownload) return res.status(403).json({ message: "This document is view only" });
     if (!doc.driveFileId) return res.status(400).json({ message: "Preview source unavailable" });
 
     const driveRes = await drive.files.get(
@@ -718,7 +598,7 @@ router.get("/api/folder/contents", optionalAuth, async (req, res) => {
     const itemsWithAccess = await Promise.all(
       items.map(async (item) => {
         const access = await checkFullPathAccess(item._id, userId, key, isAdmin, isPremium);
-        if (!access.hasAccess) return toLockedItem(item, access.reason);
+        if (!access.hasAccess) return access.hidden ? null : toLockedItem(item, access.reason);
 
         return {
           ...toPublicItem(req, item, key),
@@ -743,7 +623,7 @@ router.get("/api/folder/contents", optionalAuth, async (req, res) => {
             accessLevel: currentFolder.accessLevel
           }
         : null,
-      items: itemsWithAccess,
+      items: itemsWithAccess.filter(Boolean),
       path: currentFolder ? currentFolder.path : "/",
       isAuthenticated,
       isAdmin
@@ -839,7 +719,7 @@ router.get("/api/search", optionalAuth, async (req, res) => {
     }
 
     const fields =
-      "name originalName type url mimeType size parent embedding rowCount createdAt updatedAt bookmarkEnabled bookmarks accessLevel previewEnabled previewPageCount";
+      "name originalName type url mimeType size parent embedding viewBy downloadBy rowCount createdAt updatedAt bookmarkEnabled bookmarks accessLevel previewEnabled previewPageCount";
 
     const vectorCandidates = await Document.find({ ...folderMatch, embedding: { $exists: true, $ne: [] } })
       .select(fields)
@@ -896,6 +776,7 @@ router.get("/api/search", optionalAuth, async (req, res) => {
         const access = await checkFullPathAccess(doc._id, userId, key, isAdmin, isPremium);
 
         if (!access.hasAccess) {
+          if (access.hidden) return null;
           return { ...toLockedItem(doc, access.reason), relevanceScore: fusedScore };
         }
 
@@ -910,11 +791,13 @@ router.get("/api/search", optionalAuth, async (req, res) => {
       })
     );
 
+    const visible = results.filter(Boolean);
+
     res.json({
-      results,
+      results: visible,
       searchMetadata: {
         query: normalizedQuery,
-        totalResults: results.length,
+        totalResults: visible.length,
         processingTime: `${Date.now() - startTime}ms`,
         searchType: "hybrid_vector_text",
         inFolder: !!parentId,
@@ -1023,10 +906,12 @@ router.post("/api/admin/document/upload", adminOnly, multer.single("file"), asyn
 
     const driveFileId = driveResponse.data.id;
 
-    await drive.permissions.create({
-      fileId: driveFileId,
-      requestBody: { role: "reader", type: "anyone" }
-    });
+    if (!file.mimetype.includes("pdf")) {
+      await drive.permissions.create({
+        fileId: driveFileId,
+        requestBody: { role: "reader", type: "anyone" }
+      });
+    }
 
     const embedding = await generateQueryEmbedding(file.originalname);
 
@@ -1077,9 +962,19 @@ router.get("/api/download/:id", optionalAuth, async (req, res) => {
       });
     }
 
+    if (isPdf(doc) && !access.canDownload) {
+      return res.status(403).json({ message: "This document is view only" });
+    }
+
     await countLinkUse(doc, key);
 
     res.set("Cache-Control", "no-store");
+
+    if (isPdf(doc)) {
+      const fileUrl = buildFileUrl(req, doc._id, req.user, key);
+      return res.json({ viewUrl: fileUrl, downloadUrl: fileUrl, filename: doc.originalName });
+    }
+
     res.json({
       viewUrl: doc.url,
       downloadUrl: doc.downloadUrl || doc.url,
@@ -1115,12 +1010,13 @@ router.delete("/api/admin/item/:id", adminOnly, async (req, res) => {
   }
 });
 
-router.get("/api/folder/tree", async (req, res) => {
+router.get("/api/folder/tree", optionalAuth, async (req, res) => {
   try {
     const { rootId } = req.query;
+    const visibility = req.user.isAdmin ? {} : { viewBy: { $ne: "admin" } };
 
     const buildTree = async (parentId) => {
-      const folders = await Document.find({ parent: parentId || null, type: "folder" })
+      const folders = await Document.find({ parent: parentId || null, type: "folder", ...visibility })
         .select("name type")
         .sort({ name: 1 })
         .lean();
@@ -1136,6 +1032,30 @@ router.get("/api/folder/tree", async (req, res) => {
     };
 
     res.json({ tree: await buildTree(rootId) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch("/api/admin/item/:id/permissions", adminOnly, async (req, res) => {
+  try {
+    const { viewBy, downloadBy } = req.body;
+    const update = {};
+
+    if (viewBy !== undefined) {
+      if (!VIEW_LEVELS.includes(viewBy)) return res.status(400).json({ message: "Invalid viewBy" });
+      update.viewBy = viewBy;
+    }
+    if (downloadBy !== undefined) {
+      if (!DOWNLOAD_LEVELS.includes(downloadBy)) return res.status(400).json({ message: "Invalid downloadBy" });
+      update.downloadBy = downloadBy;
+    }
+
+    const doc = await Document.findByIdAndUpdate(req.params.id, update, { new: true })
+      .select("name viewBy downloadBy");
+    if (!doc) return res.status(404).json({ message: "Document not found" });
+
+    res.json({ message: "Permissions updated", document: doc });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

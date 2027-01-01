@@ -3,8 +3,8 @@ const cookieParser = require('cookie-parser');
 require('dotenv').config();
 const path = require('path');
 const fs = require("fs");
-const http = require('http');                
-const { Server } = require('socket.io');    
+const http = require('http');
+const { Server } = require('socket.io');
 const connectDB = require("./Config/db");
 const session = require('express-session');
 const passport = require('passport');
@@ -33,6 +33,7 @@ const StreamRoutes = require("./Routes/Streams.js");
 const visitorRoutes = require("./Routes/Visitor.js");
 const embeddingRoutes = require("./Routes/embeddingRoutes.js");
 const DocumentRoutes = require("./Routes/documents.js");
+const viewerRoutes = require("./Routes/viewerRoutes.js");
 const userAuth = require("./Routes/UserAuthenticationRoutes.js");
 const FeaturedProjects = require("./Routes/FeaturedProjects.js");
 const PrivacyPolicyRoutes = require("./Routes/PrivacyPolicy.js");
@@ -72,7 +73,7 @@ async function initializeApp() {
 
     app.use(security.suspiciousActivity);
     app.use(...security.sanitization);
-    
+
     app.use(corsMiddleware);
     app.options('*', corsMiddleware);
 
@@ -136,8 +137,8 @@ async function initializeApp() {
     app.use('/public', express.static(path.join(__dirname, 'public')));
 
     app.get('/health', (req, res) => {
-      res.json({ 
-        status: 'ok', 
+      res.json({
+        status: 'ok',
         timestamp: new Date(),
         activeConnections: io.engine.clientsCount,
         redis: security.isRedisConnected() ? 'connected' : 'disconnected'
@@ -167,6 +168,7 @@ async function initializeApp() {
     app.use(SocialMediaEmbed);
     app.use(CommunityPostRoutes);
     app.use('/api/visitors', visitorRoutes);
+    app.use(viewerRoutes);
     app.use(DocumentRoutes);
     app.use(FeaturedProjects);
     app.use(PrivacyPolicyRoutes);
@@ -186,7 +188,7 @@ async function initializeApp() {
 
     app.use((err, req, res, next) => {
       if (err.message === 'Not allowed by CORS' || err.message === 'CORS: Origin not allowed.') {
-        return res.status(403).json({ 
+        return res.status(403).json({
           error: 'CORS policy violation',
           message: 'Origin not allowed'
         });
@@ -198,10 +200,10 @@ async function initializeApp() {
 
       console.error('Unhandled error:', err);
       logger.error('Unhandled error:', err);
-      
+
       res.status(err.status || 500).json({
-        error: process.env.NODE_ENV === 'production' 
-          ? 'Internal server error' 
+        error: process.env.NODE_ENV === 'production'
+          ? 'Internal server error'
           : err.message
       });
     });
@@ -216,7 +218,7 @@ async function initializeApp() {
       console.log(`✅ Environment: ${process.env.NODE_ENV || 'development'}`);
       console.log(`✅ Socket.IO ready for connections`);
       console.log(`✅ Redis: ${security.isRedisConnected() ? 'Connected' : 'Using memory store'}`);
-      
+
       logger.info(`Server running on port ${PORT}`);
       logger.info(`Environment: ${process.env.NODE_ENV || 'development'}`);
       logger.info(`Socket.IO ready for connections`);
