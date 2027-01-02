@@ -2,12 +2,12 @@ const express = require("express");
 const rateLimit = require("express-rate-limit");
 const { Document } = require("../models/Document");
 const drive = require("../services/driveService");
-const { getPageCount, renderPage } = require("../services/renderService");
+const { getPageCount, getPage } = require("../services/pageService");
 const { getToken, isPdf, resolveUser, verifyTurnstile, checkFullPathAccess } = require("../utils/documentPolicy");
 const { createToken, readToken, loadSessionUser, buildFileUrl } = require("../utils/viewSession");
 
 const router = express.Router();
-const limiter = rateLimit({ windowMs: 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false });
+const limiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false });
 
 const findPdf = async (id) => {
   const doc = await Document.findById(id).select("name originalName type mimeType driveFileId");
@@ -76,8 +76,7 @@ router.post("/api/viewer/:id/session", limiter, async (req, res) => {
         doc: String(doc._id),
         uid: userId,
         isAdmin: user.isAdmin,
-        key: key || null,
-        label: user.email || req.ip
+        key: key || null
       },
       "10m"
     );
@@ -101,16 +100,15 @@ router.post("/api/viewer/:id/page", limiter, async (req, res) => {
     const doc = await findPdf(req.params.id);
     if (!doc) return res.status(404).json({ message: "Document not found" });
 
-    const watermark = `${context.session.label}  ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`;
-    const image = await renderPage(doc.driveFileId, page, watermark);
-    if (!image) return res.status(404).json({ message: "Page not found" });
+    const bytes = await getPage(doc.driveFileId, page);
+    if (!bytes) return res.status(404).json({ message: "Page not found" });
 
-    res.set("Content-Type", "image/jpeg");
+    res.set("Content-Type", "application/octet-stream");
     res.set("Cache-Control", "no-store");
-    res.send(image);
+    res.send(bytes);
   } catch (err) {
     console.error("Viewer page error:", err);
-    res.status(500).json({ message: "Could not render page" });
+    res.status(500).json({ message: "Could not load page" });
   }
 });
 
