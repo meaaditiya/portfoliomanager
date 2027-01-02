@@ -20,7 +20,7 @@ const AdminBlogSubmissions = () => {
   const [selectedIds, setSelectedIds] = useState([]);
   const [showModal, setShowModal] = useState(false);
 
-  const API_URL = 'https://portfoliomanager-x896.onrender.com';
+  const API_URL = import.meta.env.VITE_APP_BACKEND_URL;
 
   // Get token from localStorage
   const getToken = () => localStorage.getItem('token');

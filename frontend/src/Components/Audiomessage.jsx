@@ -32,7 +32,7 @@ const AudioAdminDashboard = () => {
   const [actionLoading, setActionLoading] = useState(null);
   const [notification, setNotification] = useState(null);
   const [isAudioView, setIsAudioView] = useState(false);
-  const API_BASE = 'https://portfoliomanager-x896.onrender.com';
+  const API_BASE = import.meta.env.VITE_APP_BACKEND_URL;
   const token = localStorage.getItem('token'); // Retrieve token from localStorage
 
   // Helper functions

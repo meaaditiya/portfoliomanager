@@ -55,8 +55,8 @@ const [newSubscriberEmail, setNewSubscriberEmail] = useState('');
   const [templatePreview, setTemplatePreview] = useState('');
   const [showTemplatePreview, setShowTemplatePreview] = useState(false);
 
-  const API_BASE = 'https://portfoliomanager-x896.onrender.com/api/admin';
-  const PUBLIC_API = 'https://portfoliomanager-x896.onrender.com/api/public';
+  const API_BASE = `${import.meta.env.VITE_APP_BACKEND_URL}/api/admin`;
+  const PUBLIC_API = `${import.meta.env.VITE_APP_BACKEND_URL}/api/public`;
 
   useEffect(() => {
     if (token) {

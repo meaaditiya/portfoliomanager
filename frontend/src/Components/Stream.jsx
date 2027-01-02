@@ -19,7 +19,7 @@ const StreamAdmin = () => {
     password: ''
   });
 
-  const BASE_URL = 'https://portfoliomanager-x896.onrender.com';
+  const BASE_URL = import.meta.env.VITE_APP_BACKEND_URL;
 
   useEffect(() => {
     if (token) {

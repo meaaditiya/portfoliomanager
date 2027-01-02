@@ -39,7 +39,7 @@ const Messages = () => {
     replied: 0
   });
 
-  const API_BASE = 'https://portfoliomanager-x896.onrender.com';
+  const API_BASE = import.meta.env.VITE_APP_BACKEND_URL;
 
   useEffect(() => {
     fetchConversations();

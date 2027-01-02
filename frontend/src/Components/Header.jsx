@@ -58,7 +58,7 @@ const AdminHeader = ({ activeSection, setActiveSection, onLogout }) => {
     try {
       // Call logout API
       await axios.post(
-        'https://portfoliomanager-x896.onrender.com/api/admin/logout',
+        `${import.meta.env.VITE_APP_BACKEND_URL}/api/admin/logout`,
         {},
         { withCredentials: true }
       );

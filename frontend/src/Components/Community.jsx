@@ -31,7 +31,7 @@ const AdminCommunity = () => {
   const [selectedImages, setSelectedImages] = useState([]);
   const [selectedVideo, setSelectedVideo] = useState(null);
 
-  const API_BASE = 'https://portfoliomanager-x896.onrender.com/api'; // Adjust as needed
+  const API_BASE = `${import.meta.env.VITE_APP_BACKEND_URL}/api`; // Adjust as needed
 
   const getToken = () => localStorage.getItem('token');
 

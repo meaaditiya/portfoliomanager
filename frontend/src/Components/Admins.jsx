@@ -43,7 +43,7 @@ const SuperAdminPanel = () => {
     }
   });
 
-  const API_URL = 'https://portfoliomanager-x896.onrender.com/api';
+  const API_URL = `${import.meta.env.VITE_APP_BACKEND_URL}/api`;
 
   const getToken = () => {
     return localStorage.getItem('token');

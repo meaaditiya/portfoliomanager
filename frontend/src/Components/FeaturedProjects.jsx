@@ -24,7 +24,7 @@ const AdminProjects = () => {
     order: 0
   });
 
-  const API_URL = 'https://portfoliomanager-x896.onrender.com';
+  const API_URL = import.meta.env.VITE_APP_BACKEND_URL;
 
   const getAuthHeaders = () => {
     const token = localStorage.getItem('token');

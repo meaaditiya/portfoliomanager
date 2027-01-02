@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import '../ComponentsCSS/adminAbout.css';
 
-const API_BASE_URL = 'https://portfoliomanager-x896.onrender.com';
+const API_BASE_URL = import.meta.env.VITE_APP_BACKEND_URL;
 
 const authHeaders = () => ({
   Authorization: `Bearer ${localStorage.getItem('token')}`

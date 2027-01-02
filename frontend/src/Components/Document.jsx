@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Folder, LinkIcon, Star, CheckSquare, File, ExternalLink, Upload, FolderPlus, Trash2, Edit2, Download, Home, ChevronRight, Search, X, Move, FileSpreadsheet, ArrowLeft, Check, Lock, Unlock, Shield, Link2, Copy, Eye } from 'lucide-react';
 import './FileManager.css';
 
-const API_URL = 'https://portfoliomanager-x896.onrender.com';
+const API_URL = import.meta.env.VITE_APP_BACKEND_URL;
 
 const ROOT = { id: null, name: 'Root', type: 'folder' };
 

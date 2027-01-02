@@ -120,7 +120,7 @@ const [updatingImage, setUpdatingImage] = useState(false);
         ...filters
       });
 
-      const response = await axios.get(`https://portfoliomanager-x896.onrender.com/api/blogs?${params.toString()}`, {
+      const response = await axios.get(`${import.meta.env.VITE_APP_BACKEND_URL}/api/blogs?${params.toString()}`, {
         withCredentials: true
       });
 
@@ -271,7 +271,7 @@ const handleAddAudio = async () => {
 
     if (selectedBlog) {
       const response = await axios.post(
-        `https://portfoliomanager-x896.onrender.com/api/blogs/${selectedBlog._id}/audio`,
+        `${import.meta.env.VITE_APP_BACKEND_URL}/api/blogs/${selectedBlog._id}/audio`,
         formDataAudio,
         {
           withCredentials: true,
@@ -344,7 +344,7 @@ const handleRemoveAudio = async () => {
     if (selectedBlog && formData.audioBlog.audioFile) {
       setLoading(true);
       await axios.delete(
-        `https://portfoliomanager-x896.onrender.com/api/blogs/${selectedBlog._id}/audio`,
+        `${import.meta.env.VITE_APP_BACKEND_URL}/api/blogs/${selectedBlog._id}/audio`,
         { withCredentials: true }
       );
       
@@ -438,7 +438,7 @@ const handleUpdateAudio = async () => {
     formDataAudio.append('isSubscriberOnly', editAudioModal.isSubscriberOnly);
 
     const response = await axios.put(
-      `https://portfoliomanager-x896.onrender.com/api/blogs/${selectedBlog._id}/audio`,
+      `${import.meta.env.VITE_APP_BACKEND_URL}/api/blogs/${selectedBlog._id}/audio`,
       formDataAudio,
       {
         withCredentials: true,
@@ -614,12 +614,12 @@ const handleUpdateAudio = async () => {
     let response;
     
     if (selectedBlog) {
-      response = await axios.put(`https://portfoliomanager-x896.onrender.com/api/blogs/${selectedBlog._id}`, blogData, {
+      response = await axios.put(`${import.meta.env.VITE_APP_BACKEND_URL}/api/blogs/${selectedBlog._id}`, blogData, {
         withCredentials: true
       });
       setSuccessMessage('Blog post updated successfully!');
     } else {
-      response = await axios.post('https://portfoliomanager-x896.onrender.com/api/blogs', blogData, {
+      response = await axios.post(`${import.meta.env.VITE_APP_BACKEND_URL}/api/blogs`, blogData, {
         withCredentials: true
       });
       setSuccessMessage('Blog post created successfully!');
@@ -650,7 +650,7 @@ const handleUpdateAudio = async () => {
     
     try {
       setLoading(true);
-      await axios.delete(`https://portfoliomanager-x896.onrender.com/api/blogs/${blogId}`, {
+      await axios.delete(`${import.meta.env.VITE_APP_BACKEND_URL}/api/blogs/${blogId}`, {
         withCredentials: true
       });
       
@@ -980,7 +980,7 @@ const AudioBlogSection = ({ audioBlog }) => {
       // If we're editing an existing blog, add video via API
       if (selectedBlog) {
         const response = await axios.post(
-          `https://portfoliomanager-x896.onrender.com/api/blogs/${selectedBlog._id}/videos`,
+          `${import.meta.env.VITE_APP_BACKEND_URL}/api/blogs/${selectedBlog._id}/videos`,
           {
             url: videoModal.url,
             title: videoModal.title,
@@ -1089,7 +1089,7 @@ const handleUpdateImage = async () => {
     // If we're editing an existing blog, update image via API
     if (selectedBlog) {
       const response = await axios.put(
-        `https://portfoliomanager-x896.onrender.com/api/blogs/${selectedBlog._id}/images/${editImageModal.imageId}`,
+        `${import.meta.env.VITE_APP_BACKEND_URL}/api/blogs/${selectedBlog._id}/images/${editImageModal.imageId}`,
         {
           url: editImageModal.url,
           alt: editImageModal.alt,
@@ -1342,7 +1342,7 @@ const ContentImagesSection = ({ contentImages, content }) => {
       // If we're editing an existing blog, add image via API
       if (selectedBlog) {
         const response = await axios.post(
-          `https://portfoliomanager-x896.onrender.com/api/blogs/${selectedBlog._id}/images`,
+          `${import.meta.env.VITE_APP_BACKEND_URL}/api/blogs/${selectedBlog._id}/images`,
           {
             url: imageModal.url,
             alt: imageModal.alt,

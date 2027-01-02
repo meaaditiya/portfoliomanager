@@ -14,7 +14,7 @@ const AdminDashboard = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const API_BASE = 'https://portfoliomanager-x896.onrender.com';
+  const API_BASE = import.meta.env.VITE_APP_BACKEND_URL;
   const token = localStorage.getItem('token');
 
   useEffect(() => {
